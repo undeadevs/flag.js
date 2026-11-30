@@ -39,11 +39,11 @@
  * @param {TConfig} config
  * @param {string[]} args
  * @param {boolean} [fromSubcommand]
- * @param {{shiftedArgs: number}} [upCtx]
+ * @param {{globalIndex: number}} [ctx]
  * @returns {Flags<TName, TConfig>}
  */
-export function parseFlags(config, args, fromSubcommand = false, upCtx = {shiftedArgs: 0}){
-    let i = 0;
+export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIndex: 0}){
+    let i = ctx.globalIndex;
 
     const subcommandFlags = config.filter(flag=>flag.subcommand===true);
     const nonSubcommandFlags = config.filter(flag=>flag.subcommand!==true);
@@ -136,13 +136,13 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
                 const expectedSubcommandName = flagInfo.name;
                 if(inputSubcommandName === expectedSubcommandName || flagInfo.aliases?.some(alias=>inputSubcommandName === alias) || flagInfo.shortAliases?.some(alias=>inputSubcommandName === alias)){
                     valid = true;
-                    const ctx = upCtx ?? {shiftedArgs: 0};
+                    const ctx = ctx ?? {globalIndex: 0};
                     if(flagInfo.flags){
                         ++i;
                         result[expectedSubcommandName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
-                            flags: parseFlags(flagInfo.flags, args.slice(i), true, ctx),
+                            flags: parseFlags(flagInfo.flags, args, true, ctx),
                         });
-                        i += ctx.shiftedArgs;
+                        i = ctx.globalIndex;
                     }
                     const rawValue = args[++i] ?? "";
                     if(flagInfo.parseValue){
@@ -172,10 +172,10 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
     }
     for (const flagInfo of requiredFlags) {
         /** @type {TConfig[number]["name"]} */
-            const requiredFlagName = flagInfo.name;
+        const requiredFlagName = flagInfo.name;
         if(result[requiredFlagName]===undefined) throw new Error(`Flag \`--${requiredFlagName}\` is required`);
     }
-    upCtx.shiftedArgs += i;
+    ctx.globalIndex = i;
     return result;
 }
 
@@ -187,7 +187,7 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
 //             { name: "age", parseValue: (value, index, args) => Number(value), shortAliases: ["a"] },
 //         ]
 //     },
-// ], process.argv.slice(2));
+// ], process.argv, false, {globalIndex: 2});
 //
 // if(flags.hello){
 //     console.log(
