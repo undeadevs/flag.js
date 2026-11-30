@@ -165,8 +165,13 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                     break;
                 }
             }
-            if(!valid && !fromSubcommand){
-                throw new Error(`Unknown subcommand: \`${inputSubcommandName}\``);
+            if(!valid){
+                if(!fromSubcommand){
+                    throw new Error(`Unknown subcommand: \`${inputSubcommandName}\``);
+                }else{
+                    --i;
+                    break;
+                }
             }
         }
         ++i;
@@ -194,4 +199,5 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
 //     console.log(
 //         `Hello, my name is ${flags.hello.flags?.name?.value}.${flags.hello.flags?.age ? `I'm ${flags.hello.flags.age.value} years old` : ""}`
 //     );
+//     console.log(flags.hello.value);
 // }
