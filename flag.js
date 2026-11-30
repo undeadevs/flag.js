@@ -2,7 +2,7 @@
 
 /**
  * @template {string} TName
- * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, boolFlag?: false, required?: boolean, parseValue?: (value: string, index: number, args: string[])=>any, aliases?: string[], shortAliases?: string[]}} NormalFlag
+ * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, boolFlag?: false, required?: boolean, parseValue?: (value: string, index: number, args: string[], ctx: {globalIndex: number})=>any, aliases?: string[], shortAliases?: string[]}} NormalFlag
  */
 
 /**
@@ -12,7 +12,7 @@
 
 /**
  * @template {string} TName
- * @typedef {{name: TName, subcommand: true, flags: FlagConfig<TName>, boolFlag?: false, required?: false, parseValue?: (value: string, index: number, args: string[])=>any, aliases?: string[], shortAliases?: string[]}} SubcommandFlag
+ * @typedef {{name: TName, subcommand: true, flags: FlagConfig<TName>, boolFlag?: false, required?: false, parseValue?: (value: string, index: number, args: string[], ctx: {globalIndex: number})=>any, aliases?: string[], shortAliases?: string[]}} SubcommandFlag
  */
 
 /**
@@ -71,9 +71,11 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                     }
                     const rawValue = inputFlagName.substring(String(expectedFlagName).length + 1);
                     if(typeof flagInfo.parseValue === "function"){
+                        ctx.globalIndex = i;
                         result[expectedFlagName] = {
-                            value: flagInfo.parseValue(rawValue, i, args),
+                            value: flagInfo.parseValue(rawValue, i, args, ctx),
                         };
+                        i = ctx.globalIndex;
                         break;
                     }
                     result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
@@ -90,9 +92,11 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                     }
                     const rawValue = args[++i] ?? "";
                     if(typeof flagInfo.parseValue === "function"){
+                        ctx.globalIndex = i;
                         result[expectedFlagName] = {
-                            value: flagInfo.parseValue(rawValue, i, args),
+                            value: flagInfo.parseValue(rawValue, i, args, ctx),
                         };
+                        i = ctx.globalIndex;
                         break;
                     }
                     result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
@@ -117,9 +121,11 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                     }
                     const rawValue = args[++i] ?? "";
                     if(typeof flagInfo.parseValue === "function"){
+                        ctx.globalIndex = i;
                         result[expectedFlagName] = {
-                            value: flagInfo.parseValue(rawValue, i, args),
+                            value: flagInfo.parseValue(rawValue, i, args, ctx),
                         };
+                        i = ctx.globalIndex;
                         break;
                     }
                     result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
@@ -148,7 +154,9 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                     const rawValue = args[++i] ?? "";
                     if(flagInfo.parseValue){
                         if(rawValue){
-                            const value = flagInfo.parseValue(rawValue, i, args);
+                            ctx.globalIndex = i;
+                            const value = flagInfo.parseValue(rawValue, i, args, ctx);
+                            i = ctx.globalIndex;
                             if(result[expectedSubcommandName]){
                                 result[expectedSubcommandName].value = value;
                             }else{
