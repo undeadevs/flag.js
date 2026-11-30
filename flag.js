@@ -2,17 +2,17 @@
 
 /**
  * @template {string} TName
- * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, boolFlag?: false, required?: boolean, parseValue?: (value: string, index: number, args: string[], ctx: {globalIndex: number})=>any, aliases?: string[], shortAliases?: string[]}} NormalFlag
+ * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, canBePositional?: boolean, boolFlag?: false, required?: boolean, parseValue?: (value: string, index: number, args: string[], ctx: {globalIndex: number})=>any, aliases?: string[], shortAliases?: string[]}} NormalFlag
  */
 
 /**
  * @template {string} TName
- * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, boolFlag: true, required?: boolean, parseValue?: undefined|null, aliases?: string[], shortAliases?: string[]}} BoolFlag
+ * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, canBePositional?: boolean, boolFlag: true, required?: boolean, parseValue?: undefined|null, aliases?: string[], shortAliases?: string[]}} BoolFlag
  */
 
 /**
  * @template {string} TName
- * @typedef {{name: TName, subcommand: true, flags: FlagConfig<TName>, boolFlag?: false, required?: false, parseValue?: (value: string, index: number, args: string[], ctx: {globalIndex: number})=>any, aliases?: string[], shortAliases?: string[]}} SubcommandFlag
+ * @typedef {{name: TName, subcommand: true, flags: FlagConfig<TName>, canBePositional?: false, boolFlag?: false, required?: false, parseValue?: (value: string, index: number, args: string[], ctx: {globalIndex: number})=>any, aliases?: string[], shortAliases?: string[]}} SubcommandFlag
  */
 
 /**
@@ -48,6 +48,7 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
     const subcommandFlags = config.filter(flag=>flag.subcommand===true);
     const nonSubcommandFlags = config.filter(flag=>flag.subcommand!==true);
     const requiredFlags = config.filter(flag=>flag.required===true);
+    const positionalFlags = config.filter(flag=>flag.canBePositional===true);
 
     let result = /** @type {Flags<TName, TConfig>} */(Object.fromEntries(
         config.map(flag=>[flag.name, undefined]),
@@ -174,11 +175,41 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                 }
             }
             if(!valid){
-                if(!fromSubcommand){
-                    throw new Error(`Unknown subcommand: \`${inputSubcommandName}\``);
-                }else{
-                    --i;
-                    break;
+                let isPositional = false;
+                if(positionalFlags.length > 0){
+                    for (let j = 0; j < positionalFlags.length; ++j) {
+                        const flagInfo = positionalFlags[j];
+                        /** @type {TConfig[number]["name"]} */
+                        const expectedFlagName = flagInfo.name;
+                        if(result[expectedFlagName]){
+                            continue;
+                        }
+
+                        isPositional = true;
+                        
+                        const rawValue = arg ?? "";
+                        if(typeof flagInfo.parseValue === "function"){
+                            ctx.globalIndex = i;
+                            result[expectedFlagName] = {
+                                value: flagInfo.parseValue(rawValue, i, args, ctx),
+                            };
+                            i = ctx.globalIndex;
+                            break;
+                        }
+
+                        result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
+                            value: rawValue,
+                        });
+                        break;
+                    }
+                }
+                if(!isPositional){
+                    if(!fromSubcommand){
+                        throw new Error(`Unknown subcommand: \`${inputSubcommandName}\``);
+                    }else{
+                        --i;
+                        break;
+                    }
                 }
             }
         }
@@ -197,7 +228,7 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
 // const flags = parseFlags([
 //     {
 //         name: "hello", subcommand: true, flags: [
-//             { name: "name", required: true, shortAliases: ["n"] },
+//             { name: "name", canBePositional: true, required: true, shortAliases: ["n"] },
 //             { name: "age", parseValue: (value, index, args) => Number(value), shortAliases: ["a"] },
 //         ]
 //     },
@@ -205,7 +236,7 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
 //
 // if(flags.hello){
 //     console.log(
-//         `Hello, my name is ${flags.hello.flags?.name?.value}.${flags.hello.flags?.age ? `I'm ${flags.hello.flags.age.value} years old` : ""}`
+//         `Hello, my name is ${flags.hello.flags?.name?.value}.${flags.hello.flags?.age ? ` I'm ${flags.hello.flags.age.value} years old` : ""}`
 //     );
 //     console.log(flags.hello.value);
 // }
