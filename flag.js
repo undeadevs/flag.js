@@ -136,9 +136,10 @@ export function parseFlags(config, args, fromSubcommand = false, ctx = {globalIn
                 const expectedSubcommandName = flagInfo.name;
                 if(inputSubcommandName === expectedSubcommandName || flagInfo.aliases?.some(alias=>inputSubcommandName === alias) || flagInfo.shortAliases?.some(alias=>inputSubcommandName === alias)){
                     valid = true;
-                    const currCtx = ctx ?? {globalIndex: 0};
+                    const currCtx = ctx ?? {globalIndex: i};
                     if(flagInfo.flags){
                         ++i;
+                        currCtx.globalIndex = i;
                         result[expectedSubcommandName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                             flags: parseFlags(flagInfo.flags, args, true, currCtx),
                         });
