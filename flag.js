@@ -1,63 +1,56 @@
 // @ts-check
 
 /**
- * @typedef {{subcommand?: false, flags?: undefined|null, boolFlag?: false, required?: boolean, parseValue?: (value: string, index: number, args: string[])=>any, aliases?: string[], shortAliases?: string[]}} NormalFlag
+ * @template {string} TName
+ * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, boolFlag?: false, required?: boolean, parseValue?: (value: string, index: number, args: string[])=>any, aliases?: string[], shortAliases?: string[]}} NormalFlag
  */
 
 /**
- * @typedef {{subcommand?: false, flags?: undefined|null, boolFlag: true, required?: boolean, parseValue?: undefined|null, aliases?: string[], shortAliases?: string[]}} BoolFlag
+ * @template {string} TName
+ * @typedef {{name: TName, subcommand?: false, flags?: undefined|null, boolFlag: true, required?: boolean, parseValue?: undefined|null, aliases?: string[], shortAliases?: string[]}} BoolFlag
  */
 
 /**
- * @typedef {{subcommand: true, flags: FlagConfig, boolFlag?: false, required?: false, parseValue?: (value: string, index: number, args: string[])=>any, aliases?: string[], shortAliases?: string[]}} SubcommandFlag
+ * @template {string} TName
+ * @typedef {{name: TName, subcommand: true, flags: FlagConfig<TName>, boolFlag?: false, required?: false, parseValue?: (value: string, index: number, args: string[])=>any, aliases?: string[], shortAliases?: string[]}} SubcommandFlag
  */
 
 /**
- * @typedef {Record<string, NormalFlag | BoolFlag | SubcommandFlag>} FlagConfig
+ * @template {string} TName
+ * @typedef {(NormalFlag<TName> | BoolFlag<TName> | SubcommandFlag<TName>)[]} FlagConfig
  */
 
 /**
- * @template {FlagConfig} TConfig
- * @typedef {{[K in keyof TConfig]?: {value?: TConfig[K]["boolFlag"] extends true ? boolean : (TConfig[K]["parseValue"] extends (...args: any) => any ? ReturnType<TConfig[K]["parseValue"]> : string), flags?: TConfig[K]["subcommand"] extends true ? (TConfig[K]["flags"] extends FlagConfig ? Flags<TConfig[K]["flags"]> : undefined) : undefined}}} Flags
+ * @template {string} TName
+ * @template {FlagConfig<TName>[number]} T
+ * @template {T["name"]} K
+ * @typedef {Extract<T, {name: K}>} FlagByName
  */
 
 /**
- * @typedef {{
- *   value?: any,
- *   flags?: _Flags
- * }} _Flag
- *
- * @typedef {Record<string, _Flag | undefined>} _Flags
+ * @template {string} TName
+ * @template {FlagConfig<TName>} TConfig
+ * @typedef {{[K in TConfig[number]["name"]]?: {value?: FlagByName<TName, TConfig[number], K> extends BoolFlag<TName> ? boolean : (FlagByName<TName, TConfig[number], K>["parseValue"] extends (...args: any) => any ? ReturnType<FlagByName<TName, TConfig[number], K>["parseValue"]> : string), flags?: FlagByName<TName, TConfig[number], K> extends SubcommandFlag<TName> ? (FlagByName<TName, TConfig[number], K>["flags"] extends FlagConfig<TName> ? Flags<TName, FlagByName<TName, TConfig[number], K>["flags"]> : undefined) : undefined}}} Flags
  */
 
 /**
- * @template {FlagConfig} TConfig
- * @overload
+ * @template {string} TName
+ * @template {FlagConfig<TName>} TConfig
  * @param {TConfig} config
  * @param {string[]} args
  * @param {boolean} [fromSubcommand]
  * @param {{shiftedArgs: number}} [upCtx]
- * @returns {Flags<TConfig>}
- */
-
-/**
- * @param {FlagConfig} config
- * @param {string[]} args
- * @param {boolean} [fromSubcommand]
- * @param {{shiftedArgs: number}} [upCtx]
- * @returns {_Flags}
+ * @returns {Flags<TName, TConfig>}
  */
 export function parseFlags(config, args, fromSubcommand = false, upCtx = {shiftedArgs: 0}){
     let i = 0;
 
-    /** @type {string[]} */
-    const flagNames = Object.keys(config);
-    const subcommandFlagNames = flagNames.filter(flagName=>config[flagName].subcommand);
-    const nonSubcommandFlagNames = flagNames.filter(flagName=>!config[flagName].subcommand);
-    const requiredFlagNames = flagNames.filter(flagName=>config[flagName].required);
+    const subcommandFlags = config.filter(flag=>flag.subcommand===true);
+    const nonSubcommandFlags = config.filter(flag=>flag.subcommand!==true);
+    const requiredFlags = config.filter(flag=>flag.required===true);
 
-    let result = /** @type {_Flags} */ (Object.fromEntries(
-        flagNames.map(flagName=>[flagName, undefined]),
+    let result = /** @type {Flags<TName, TConfig>} */(Object.fromEntries(
+        config.map(flag=>[flag.name, undefined]),
     ));
 
     while(i < args.length){
@@ -65,14 +58,15 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
         const arg = args[i];
         if(arg.startsWith("--")){
             const inputFlagName = arg.substring(2);
-            for (const expectedFlagName of nonSubcommandFlagNames) {
-                const flagInfo = config[expectedFlagName];
+            for (const flagInfo of nonSubcommandFlags) {
+                /** @type {TConfig[number]["name"]} */
+                const expectedFlagName = flagInfo.name;
                 if(inputFlagName.startsWith(`${String(expectedFlagName)}=`) || flagInfo.aliases?.some(alias=>inputFlagName.startsWith(`${alias}=`))){
                     valid = true;
                     if(flagInfo.boolFlag){
-                        result[expectedFlagName] = {
+                        result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                             value: true,
-                        };
+                        });
                         break;
                     }
                     const rawValue = inputFlagName.substring(String(expectedFlagName).length + 1);
@@ -82,16 +76,16 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
                         };
                         break;
                     }
-                    result[expectedFlagName] = {
+                    result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                         value: rawValue,
-                    };
+                    });
                     break;
                 }else if(inputFlagName === expectedFlagName || flagInfo.aliases?.some(alias=>inputFlagName === alias)){
                     valid = true;
                     if(flagInfo.boolFlag){
-                        result[expectedFlagName] = {
+                        result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                             value: true,
-                        };
+                        });
                         break;
                     }
                     const rawValue = args[++i] ?? "";
@@ -101,23 +95,24 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
                         };
                         break;
                     }
-                    result[expectedFlagName] = {
+                    result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                         value: rawValue,
-                    };
+                    });
                     break;
                 }
             }
             if(!valid) throw new Error(`Unknown flag: \`${inputFlagName}\``);
         }else if(arg.startsWith("-")){
             const inputFlagName = arg.substring(1);
-            for (const expectedFlagName of nonSubcommandFlagNames) {
-                const flagInfo = config[expectedFlagName];
+            for (const flagInfo of nonSubcommandFlags) {
+                /** @type {TConfig[number]["name"]} */
+                const expectedFlagName = flagInfo.name;
                 if(flagInfo.shortAliases?.some(alias=>inputFlagName === alias)){
                     valid = true;
                     if(flagInfo.boolFlag){
-                        result[expectedFlagName] = {
+                        result[expectedFlagName] =  /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                             value: true,
-                        };
+                        });
                         break;
                     }
                     const rawValue = args[++i] ?? "";
@@ -127,25 +122,26 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
                         };
                         break;
                     }
-                    result[expectedFlagName] = {
+                    result[expectedFlagName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                         value: rawValue,
-                    };
+                    });
                     break;
                 }
             }
             if(!valid) throw new Error(`Unknown flag: \`${inputFlagName}\``);
         }else{
             const inputSubcommandName = arg;
-            for (const expectedSubcommandName of subcommandFlagNames) {
-                const flagInfo = config[expectedSubcommandName];
+            for (const flagInfo of subcommandFlags) {
+                /** @type {TConfig[number]["name"]} */
+                const expectedSubcommandName = flagInfo.name;
                 if(inputSubcommandName === expectedSubcommandName || flagInfo.aliases?.some(alias=>inputSubcommandName === alias) || flagInfo.shortAliases?.some(alias=>inputSubcommandName === alias)){
                     valid = true;
                     const ctx = upCtx ?? {shiftedArgs: 0};
                     if(flagInfo.flags){
                         ++i;
-                        result[expectedSubcommandName] = {
+                        result[expectedSubcommandName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({
                             flags: parseFlags(flagInfo.flags, args.slice(i), true, ctx),
-                        };
+                        });
                         i += ctx.shiftedArgs;
                     }
                     const rawValue = args[++i] ?? "";
@@ -161,9 +157,9 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
                         break;
                     }
                     if(result[expectedSubcommandName]){
-                        result[expectedSubcommandName].value = rawValue;
+                        result[expectedSubcommandName].value = /** @type {NonNullable<Flags<TName, TConfig>[TConfig[number]["name"]]>["value"]} */(rawValue);
                     }else{
-                        result[expectedSubcommandName] = {value: rawValue};
+                        result[expectedSubcommandName] = /** @type {Flags<TName, TConfig>[TConfig[number]["name"]]} */({value: rawValue});
                     }
                     break;
                 }
@@ -174,9 +170,27 @@ export function parseFlags(config, args, fromSubcommand = false, upCtx = {shifte
         }
         ++i;
     }
-    for (const requiredFlagName of requiredFlagNames) {
+    for (const flagInfo of requiredFlags) {
+        /** @type {TConfig[number]["name"]} */
+            const requiredFlagName = flagInfo.name;
         if(result[requiredFlagName]===undefined) throw new Error(`Flag \`--${requiredFlagName}\` is required`);
     }
     upCtx.shiftedArgs += i;
     return result;
 }
+
+// Example usage:
+// const flags = parseFlags([
+//     {
+//         name: "hello", subcommand: true, flags: [
+//             { name: "name", required: true, shortAliases: ["n"] },
+//             { name: "age", parseValue: (value, index, args) => Number(value), shortAliases: ["a"] },
+//         ]
+//     },
+// ], process.argv.slice(2));
+//
+// if(flags.hello){
+//     console.log(
+//         `Hello, my name is ${flags.hello.flags?.name?.value}.${flags.hello.flags?.age ? `I'm ${flags.hello.flags.age.value} years old` : ""}`
+//     );
+// }
